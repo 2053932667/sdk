@@ -1,0 +1,45 @@
+name: Export Darwin SDK
+
+# 用途：没有 Mac 时，借 GitHub 的 macOS runner 导出一次 Darwin SDK
+# 用法：把本文件放到你 public 仓库的 .github/workflows/export-sdk.yml
+#       Actions 页面点 "Run workflow"，跑完在 Artifacts 里下载 darwin-sdk
+
+on:
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: macos-latest          # public 仓库免费；private 仓库约 $0.062/min
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 SweetPad CLI
+        run: |
+          brew install sweetpad-dev/tap/sweetpad
+          sweetpad --version
+
+      - name: 导出 Darwin SDK
+        run: |
+          mkdir -p out
+          sweetpad sdk export --output-file out/darwin-sdk.tar.zst
+          ls -lh out
+
+      # artifact 单包不宜过大，超过 1.9G 自动分卷
+      - name: 分卷（如需要）
+        run: |
+          cd out
+          SIZE=$(stat -f%z darwin-sdk.tar.zst)
+          echo "size=$SIZE"
+          if [ "$SIZE" -gt 2000000000 ]; then
+            split -b 1900m -d darwin-sdk.tar.zst darwin-sdk.part-
+            rm -f darwin-sdk.tar.zst
+          fi
+          ls -lh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: darwin-sdk
+          path: out/*
+          retention-days: 7
+          if-no-files-found: error
